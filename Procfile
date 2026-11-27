@@ -1,2 +1,2 @@
-caddy: caddy run --config /etc/caddy/Caddyfile --watch
+caddy: caddy run --config /data/xray/caddy/Caddyfile --watch
 x-ui: x-ui

@@ -74,7 +74,8 @@ jobs:
           docker run --rm --entrypoint caddy "$img" version
           docker run --rm --entrypoint caddy "$img" list-modules | grep -q http.encoders.br
           docker run --rm --entrypoint sh "$img" -c 'test -x /usr/local/bin/forego; ls -l /root/backup_binary; x-ui -v'
-          docker run -d --name xui -p 8080:80 "$img"
+          mkdir -p "$RUNNER_TEMP/xray"
+          docker run -d --name xui -p 8080:80 -v "$RUNNER_TEMP/xray:/data/xray" "$img"
           for i in $(seq 1 30); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ || true)
             case "$code" in 2*|3*) break;; esac
@@ -82,6 +83,11 @@ jobs:
           done
           docker logs xui
           echo "HTTP status via caddy: $code"
-          docker exec xui sh -c 'ls /root/bin; ls /etc/x-ui'
           docker rm -f xui
+          # everything persistent must have landed in the single volume
+          sudo ls -R "$RUNNER_TEMP/xray" | head -50
+          for f in caddy/Caddyfile x-ui/x-ui.db bin/xray-linux-amd64 bin/config.json bin/geoip.dat caddy-state/instance.uuid; do
+            sudo test -e "$RUNNER_TEMP/xray/$f" || { echo "missing $f"; exit 1; }
+          done
+          sudo test -d "$RUNNER_TEMP/xray/cert"
           case "$code" in 2*|3*) ;; *) exit 1;; esac

@@ -27,14 +27,23 @@ All pinned as build args in `Dockerfile`:
 
 ## Run
 
+Only one volume is needed: everything persistent lives under `/data/xray`.
+
 ```sh
-docker run -d --name xray-ui --restart unless-stopped --network host \
-  -v xui-bin:/root/bin -v xui-db:/etc/x-ui \
-  -v caddy-conf:/etc/caddy -v caddy-data:/data/caddy \
+docker run -d --name xray-ui --restart unless-stopped \
+  -v ./data/xray:/data/xray \
   ghcr.io/yzard/xray-ui:latest
 ```
 
-Panel listens on `54321` (`XUI_PORT`), DB in `/etc/x-ui`, Xray binaries/geo files in `/root/bin`.
-Default login is `admin` / `admin` – change it immediately.
+| Path in `/data/xray` | Content | Wired via |
+|---|---|---|
+| `bin/` | xray core, geo files, generated `config.json` | `XUI_BIN_FOLDER` |
+| `x-ui/` | 3x-ui database `x-ui.db` | `XUI_DB_FOLDER` (`/etc/x-ui` symlink) |
+| `caddy/` | `Caddyfile` | `caddy run --config` (`/etc/caddy` symlink) |
+| `caddy-state/` | Caddy certificates / state | `$XDG_DATA_HOME/caddy` symlink |
+| `cert/` | your own certificates | `/root/cert` symlink |
 
-> Migrating from the old x-ui image: the old DB lived in `/etc/xray-ui` and is **not** compatible with 3x-ui; inbounds must be re-created (or migrated manually).
+Missing sub-directories, the default Caddyfile and the xray/geo files are seeded on first start (existing files are never overwritten).
+Panel listens on `54321` (`XUI_PORT`). On a fresh database 3x-ui creates random login credentials and prints them in the container log.
+
+> Migrating from the old x-ui image: the old DB lived in `/etc/xray-ui/xray-ui.db`; copy it to `x-ui/x-ui.db` and 3x-ui migrates it on first start. Clients without an `email` are dropped by 3x-ui's migration, so give every client an email first, e.g. `update inbounds set settings=json_set(settings,'$.clients[0].email',remark);`.

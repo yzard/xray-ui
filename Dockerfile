@@ -65,20 +65,33 @@ COPY --from=forego /out/forego       /usr/local/bin/forego
 COPY --from=xui    /app/build/x-ui   /usr/local/bin/x-ui
 COPY --from=xui    /app/build/bin/   /root/backup_binary/
 
-ENV CADDYPATH="/etc/caddy" \
-    XDG_DATA_HOME="/data" \
+# Everything persistent lives under ONE volume: /data/xray
+#   bin/          xray core + geo data   (XUI_BIN_FOLDER)
+#   x-ui/         3x-ui database         (XUI_DB_FOLDER)
+#   caddy/        Caddyfile              (caddy --config)
+#   caddy-state/  caddy certs/state      (via $XDG_DATA_HOME/caddy symlink)
+#   cert/         user certificates      (/root/cert symlink)
+ENV DATA_DIR="/data/xray" \
+    XDG_DATA_HOME="/var/lib/xray-ui" \
     XUI_IN_DOCKER="true" \
-    XUI_BIN_FOLDER="/root/bin" \
-    XUI_DB_FOLDER="/etc/x-ui" \
+    XUI_BIN_FOLDER="/data/xray/bin" \
+    XUI_DB_FOLDER="/data/xray/x-ui" \
     XUI_PORT="54321" \
     XUI_ENABLE_FAIL2BAN="false"
+
+# Fixed legacy paths point into the volume.
+RUN mkdir -p /var/lib/xray-ui \
+ && ln -s /data/xray/caddy-state /var/lib/xray-ui/caddy \
+ && ln -s /data/xray/caddy /etc/caddy \
+ && ln -s /data/xray/x-ui /etc/x-ui \
+ && ln -s /data/xray/cert /root/cert
 
 COPY ./caddy/ /root/caddy/
 COPY ./Procfile ./docker_entrypoint.sh /root/
 WORKDIR /root
 
 EXPOSE 80 443 2015 54321
-VOLUME [ "/root/bin", "/etc/x-ui", "/etc/caddy", "/data/caddy" ]
+VOLUME [ "/data/xray" ]
 
 ENTRYPOINT ["sh", "/root/docker_entrypoint.sh"]
 CMD ["/usr/local/bin/forego", "start", "-f", "Procfile", "-r"]
